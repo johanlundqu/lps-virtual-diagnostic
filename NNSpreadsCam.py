@@ -48,7 +48,7 @@ wandb.init(
         "activation2": "relu",
         "optimizer": "Adam",
         "loss": "mean_absolute_error",
-        "epoch": 750,
+        "epoch": 150,
         "batch_size": 256
     }
 )
@@ -56,7 +56,7 @@ wandb.init(
 config=wandb.config
 ##### DATA #####
 f=h5py.File('data/cam07k02cleanallin.hdf','r')
-fy=h5py.File('data/spreadschirpCam2.hdf','r')
+fy=h5py.File('data/spreadschirp.hdf','r')
 
 kesy=list(f.keys())
 kesy2=[i[4:] for i in kesy]

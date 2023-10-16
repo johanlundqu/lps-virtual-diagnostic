@@ -30,7 +30,7 @@ listl=[]
 binl=[]
 maxel=[]
 order=2
-sp='Bunch'
+sp='Chirp'
 
 def spreader(sp, cam=False):
     if cam:

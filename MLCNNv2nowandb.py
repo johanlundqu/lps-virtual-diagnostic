@@ -48,7 +48,7 @@ scanfphs02=h5py.File('data\scanphs02csr.hdf','r')
 scanfvolt01=h5py.File('data\scanvolt01csr.hdf','r')
 scanfvolt02=h5py.File('data\scanvolt02csr.hdf','r')
 
-bpmf=h5py.File('data\BPMsSXScan.hdf','r') #BPMs2500CSROn
+bpmf=h5py.File('data\BPMs2500CSROn.hdf','r') #BPMs2500CSROn
 
 #sxscanl1=sxscanf['page1']['columns']['k21']
 #sxscanl2=sxscanf['page1']['columns']['k22']
@@ -62,6 +62,8 @@ kesy=list(f.keys())
 kesy2=[i[4:] for i in kesy]
 kesy2.sort(key=int)
 kesy=['page'+i for i in kesy2]
+
+#kesy=blkey[:-8]
 #X=[[] for i in range(len(scanlvolt02[:]))]
 '''
 X=[[sxscanl1[i]/max(abs(sxscanl1[:])),
@@ -74,14 +76,14 @@ X=[[scanlphs01[i]/max(scanlphs01[:]),
     scanlvolt01[i]/max(scanlvolt01[:]),
     scanlvolt02[i]/max(scanlvolt02[:])] 
    for i in range(len(scanlvolt02[:]))]
-'''
+
 dispmask=[4,5,6,20]
 for j in range(len(kesy)):
     tempb=np.array([bpmf[kesy[j]]['Cx'][r] for r in dispmask])
     #range(21)
     X[j]+=list(tempb/max(abs(tempb)))
         #X[j].append(bpmf[kesy[j]]['Cy'][r]/max(abs(bpmf[kesy[j]]['Cy'][:])))
-'''
+
 X=np.asarray(X)
 
 Y=np.asarray([f[i]/np.amax(f[i]) for i in kesy])
@@ -93,6 +95,7 @@ for k in range(len(Y)): #Set low intensity pixels to 0?
                 Y[k][i][j]=0.0
   '''              
 X,Xtest,Y,Ytest=train_test_split(X,Y,test_size=0.10,shuffle=False)
+im_shape=Y[0].shape
 
 f.close()
 #sxscanf.close()
@@ -106,15 +109,19 @@ bpmf.close()
 model= tf.keras.models.Sequential()
 
 def buildModel(model,modelname,inputs,labels,trainb=True): #For 200x200 images, multiply stuff by 4
-    model.add(tf.keras.layers.Dense(200, activation='relu'))
-    model.add(tf.keras.layers.Dense(200, activation='relu'))
+    model.add(tf.keras.layers.Dense(100, activation='relu'))
+    model.add(tf.keras.layers.Dense(100, activation='relu'))
     #model.add(tf.keras.layers.Dropout(0.5))
-    model.add(tf.keras.layers.Dense(10000, activation='relu'))
-    model.add(tf.keras.layers.Reshape((10,10,100)))
-    model.add(tf.keras.layers.Conv2D(100, (3,3), padding='same',activation='relu'))
-    model.add(tf.keras.layers.Reshape((25,25,16)))
-    model.add(tf.keras.layers.Conv2D(16, (4,4), padding='same',activation='relu'))
-    model.add(tf.keras.layers.Reshape((100,100,1)))
+    model.add(tf.keras.layers.Dense(10000, activation='relu',trainable=False))
+    # model.add(tf.keras.layers.Reshape((10,10,100)))
+    # model.add(tf.keras.layers.Conv2D(100, (3,3), padding='same',activation='relu'))
+    # model.add(tf.keras.layers.Reshape((25,25,16)))
+    # model.add(tf.keras.layers.Conv2D(16, (4,4), padding='same',activation='relu'))
+    # model.add(tf.keras.layers.Reshape((100,100,1)))
+    # model.add(tf.keras.layers.Conv2D(1, (5,5), padding='same',activation='relu'))
+    model.add(tf.keras.layers.Reshape((int(im_shape[0]/10),int(im_shape[1]/10),100)))
+    model.add(tf.keras.layers.Conv2D(100, (4,4), padding='same',activation='relu'))#,activation='relu'))
+    model.add(tf.keras.layers.Reshape((im_shape[0],im_shape[1],1)))
     model.add(tf.keras.layers.Conv2D(1, (5,5), padding='same',activation='relu'))
 
     mcp_save = tf.keras.callbacks.ModelCheckpoint('Nets/mdl'+modelname+'_wts.hdf5', 
@@ -124,19 +131,19 @@ def buildModel(model,modelname,inputs,labels,trainb=True): #For 200x200 images, 
     
     schedul= tf.keras.callbacks.LearningRateScheduler(scheduler)
     
-    model.compile(optimizer=tf.keras.optimizers.Adam(learning_rate=1e-4),loss='mean_absolute_error')
+    model.compile(optimizer=tf.keras.optimizers.Adam(learning_rate=2e-4),loss='mean_absolute_error')
     if trainb:
-        history=model.fit(inputs,labels,batch_size=250,epochs=750, validation_split=0.01, callbacks=[mcp_save], verbose=10)
+        history=model.fit(inputs,labels,batch_size=250,epochs=750, validation_split=0.01, callbacks=[mcp_save], verbose=1)
         
         plot_loss(history,modelname)
     
-        model.load_weights('Nets/mdl'+modelname+'_wts.hdf5')
+        #model.load_weights('Nets/mdl'+modelname+'_wts.hdf5')
     else:
         history=model.fit(inputs,labels,batch_size=5000,epochs=1, validation_split=0.01)
 
         model.load_weights('Nets/mdl'+modelname+'_wts_bestnoBPM.hdf5')
 
-buildModel(model, 'heatCNNv2',X, Y,False)
+buildModel(model, 'heatCNNv2BLsorting',X, Y,True)
 
 #%%### EVAL ####
 

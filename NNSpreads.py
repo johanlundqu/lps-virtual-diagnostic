@@ -54,6 +54,7 @@ kesy=list(f.keys())
 kesy2=[i[4:] for i in kesy]
 kesy2.sort(key=int)
 kesy=['page'+i for i in kesy2]
+
 #X=[[] for i in range(len(scanlvolt02[:]))]
 
 X=[[scanlphs01[i]/max(scanlphs01[:]),
@@ -85,7 +86,7 @@ scanfphs02.close()
 scanfvolt01.close()
 scanfvolt02.close()
 bpmf.close()
-
+#%%
 #### MODEL ####
 
 model= tf.keras.models.Sequential()
@@ -104,9 +105,9 @@ def buildModel(model,modelname,inputs,labels,trainb=True): #For 200x200 images, 
     
     schedul= tf.keras.callbacks.LearningRateScheduler(scheduler)
     
-    model.compile(optimizer=tf.keras.optimizers.Adam(learning_rate=1e-4),loss='mean_absolute_error')
+    model.compile(optimizer=tf.keras.optimizers.Adam(learning_rate=1e-5),loss='mean_absolute_error')
     if trainb:
-        history=model.fit(inputs,labels,batch_size=250,epochs=100, validation_split=0.01, callbacks=[mcp_save], verbose=1)
+        history=model.fit(inputs,labels,batch_size=64,epochs=500, validation_split=0.01, callbacks=[mcp_save], verbose=1)
         
         plot_loss(history,modelname)
     

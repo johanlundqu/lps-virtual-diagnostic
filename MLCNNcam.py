@@ -29,12 +29,15 @@ def plot_loss(history,title):
   plt.title(title)
   plt.legend()
   plt.grid(True)
-def ssim_loss(y_true, y_pred):
-    ssiml=np.array([ssim(y_true[i], y_pred[i],win_size=9) for i in tf.range(len(y_true))]) #window?
-    return np.mean(ssiml)
+  
+def mssim2(y_true, y_pred):
+  y_pred = tf.reshape(y_pred,[-1,620,1216,1])
+  y_true = tf.reshape(y_true,[-1,620,1216,1])
+  loss = (tf.reduce_mean(tf.image.ssim(y_true, y_pred, 1.0)))**-1
+  return loss
 ##### DATA #####
 
-f=h5py.File('data/cam07k02cleanallin.hdf','r')
+f=h5py.File('data/1009FilltimeScanClean.hdf','r')
 
 kesy=list(f.keys())
 kesy2=[i[4:] for i in kesy]
@@ -47,38 +50,39 @@ X=[f[i]['X'][:] for i in kesy]
 Y=[f[i]['Y'][:] for i in kesy]
 f.close()
 
-f=h5py.File('data/cam07k01cleanallin2.hdf','r')
+# f=h5py.File('data/cam07k01cleanallin2.hdf','r')
 
-kesy=list(f.keys())
-kesy2=[i[4:] for i in kesy]
-kesy2.sort(key=int)
-kesy=['page'+i for i in kesy2]
+# kesy=list(f.keys())
+# kesy2=[i[4:] for i in kesy]
+# kesy2.sort(key=int)
+# kesy=['page'+i for i in kesy2]
 
 
-X+=[f[i]['X'][:] for i in kesy]
+# X+=[f[i]['X'][:] for i in kesy]
 
-Y+=[f[i]['Y'][:] for i in kesy]
+# Y+=[f[i]['Y'][:] for i in kesy]
 
 X=np.asarray(X)
 Y=np.asarray(Y)
                 
-X,Xtest,Y,Ytest=train_test_split(X,Y,test_size=0.05,shuffle=True)
+X,Xtest,Y,Ytest=train_test_split(X,Y,test_size=0.1,shuffle=True)
 im_shape=Y[0].shape
 f.close()
 
 #%%### MODEL ####
-
+weigh_i=[]
+weigh_f=[]
 model= tf.keras.models.Sequential()
 
 def buildModel(model,modelname,inputs,labels,trainb=True): #For 200x200 images, multiply stuff by 4
-    model.add(tf.keras.layers.Dense(200))#, activation='relu'))
-    model.add(tf.keras.layers.Dense(200))#, activation='relu'))
-    #model.add(tf.keras.layers.Dropout(0.5))
+    model.add(tf.keras.layers.Dense(200, activation='relu'))
+    model.add(tf.keras.layers.Dense(200, activation='relu'))
+    # model.add(tf.keras.layers.Dropout(0.50))
     model.add(tf.keras.layers.Dense(np.prod(im_shape)))#, activation='relu'))
     # model.add(tf.keras.layers.Reshape((int(im_shape[0]/100),int(im_shape[1]/100),10000)))
     # model.add(tf.keras.layers.Conv2D(10000, (3,3), padding='same',activation='relu'))#,activation='relu'))
-    model.add(tf.keras.layers.Reshape((int(im_shape[0]/10),int(im_shape[1]/10),100)))
-    model.add(tf.keras.layers.Conv2D(100, (4,4), padding='same',activation='relu'))#,activation='relu'))
+    model.add(tf.keras.layers.Reshape((int(im_shape[0]/4),int(im_shape[1]/4),16)))
+    model.add(tf.keras.layers.Conv2D(16, (4,4), padding='same',activation='relu'))#,activation='relu'))
     model.add(tf.keras.layers.Reshape((im_shape[0],im_shape[1],1)))
     model.add(tf.keras.layers.Conv2D(1, (5,5), padding='same',activation='relu'))#,activation='relu'))
     # model.add(tf.keras.layers.Reshape(im_shape))
@@ -92,10 +96,12 @@ def buildModel(model,modelname,inputs,labels,trainb=True): #For 200x200 images, 
     
     schedul= tf.keras.callbacks.LearningRateScheduler(scheduler)
     
-    model.compile(optimizer=tf.keras.optimizers.Adam(learning_rate=1e-4),loss='mean_absolute_error')
+    model.compile(optimizer=tf.keras.optimizers.legacy.Adam(learning_rate=1e-3),loss=mssim2)
+
+    weigh_i.append(model.layers[2].weights)
     if trainb:
-        history=model.fit(inputs,labels,batch_size=25,epochs=100, validation_split=0.01, callbacks=[mcp_save], verbose=1)
-        
+        history=model.fit(inputs,labels,batch_size=37,epochs=10, validation_split=0.01, callbacks=[mcp_save], verbose=1)
+        weigh_f.append(model.layers[2].weights)    
         plot_loss(history,modelname)
     
         model.load_weights('Nets/mdl'+modelname+'_wts.hdf5')
@@ -104,7 +110,7 @@ def buildModel(model,modelname,inputs,labels,trainb=True): #For 200x200 images, 
 
         model.load_weights('Nets/mdl'+modelname+'_wts_bestallin.hdf5')
 
-buildModel(model, 'CNNcamPhase',X, Y,True)
+buildModel(model, 'CNNcamMinuteFilltime',X, Y,True)
 
 #%%### EVAL ####
 
@@ -148,23 +154,23 @@ def plotim(i,fft=False,save=''):
         ax1.imshow(Ypim,vmin=0,vmax=max(np.matrix.flatten(Ytest[i])))
         ax1.set_title('Prediction')
         ax1.set_ylabel('$\Delta$E/E [%]')
-        ax1.plot(500-np.sum(Ypim,axis=0),color='r')
+        ax1.plot(len(Ypim)-np.sum(Ypim,axis=0),color='r')
         ax1.plot(np.sum(Ypim,axis=1)*3, range(len(Ypim)),color='r')
-        ax1.set_yticks([0,100,200,300,400])
-        ax1.set_yticklabels([0.304 , 0.182, 0.061,  -0.061,  -0.182])
-        ax1.set_xticks([0,100,199])
-        ax1.set_xticklabels([-0.381,  0.    ,  0.381])
+        # ax1.set_yticks([0,100,200,300,400])
+        # ax1.set_yticklabels([0.304 , 0.182, 0.061,  -0.061,  -0.182])
+        # ax1.set_xticks([0,100,199])
+        # ax1.set_xticklabels([-0.381,  0.    ,  0.381])
         ax2.imshow(Yim,vmin=0,vmax=max(np.matrix.flatten(Ytest[i])))
-        ax2.plot(500-(np.sum(Yim,axis=0)),color='r')
+        ax2.plot(len(Ypim)-(np.sum(Yim,axis=0)),color='r')
         ax2.plot(np.sum(Yim,axis=1)*3, range(len(Ypim)),color='r')
         ax2.set_title('Measured')
         ax2.set_xlabel('t [ps]')
-        ax2.set_xticks([0,100,199])
-        ax2.set_xticklabels([-0.381,  0.    ,  0.381])
+        # ax2.set_xticks([0,100,199])
+        # ax2.set_xticklabels([-0.381,  0.    ,  0.381])
         ax3.imshow(diffim,vmin=0,vmax=max(np.matrix.flatten(Ytest[i])))
         ax3.set_title('Abs. Diff.')
-        ax3.set_xticks([0,100,199])
-        ax3.set_xticklabels([-0.381,  0.    ,  0.381])
+        # ax3.set_xticks([0,100,199])
+        # ax3.set_xticklabels([-0.381,  0.    ,  0.381])
         if len(save)>0:
             plt.savefig('Figs/'+str(save),dpi=200,bbox_inches='tight')
         
@@ -183,7 +189,7 @@ meantrue=[i-np.mean(i) for i in Ytest2]
 Rl=[1-sum(diff2[i]**2)/sum(meantrue[i]**2) for i in range(len(diff2))]
 print(f'SLAC Score [R²]: {np.mean(Rl):.3f}')
 
-print(f'Mean SSIM: {ssim_loss(Ytest,Ypred):.3f}')
+# print(f'Mean SSIM: {ssim_loss(Ytest,Ypred):.3f}')
 
 #rfile=h5py.File('Data/cleansave2206NoSet','r')
 
