@@ -1,0 +1,248 @@
+# -*- coding: utf-8 -*-
+"""
+FERMI: Extracting slice and full energy spread and bunch length and chirp from images.
+"""
+import h5py
+import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib as mpl
+import os
+
+wd='C:\\Users\\johlun\\OneDrive - Lund University\\Dokument\\Python Scripts'
+
+if os.getcwd()!=wd:
+    os.chdir(wd)
+
+filename='SwissFEL_XCBand_C'
+f=h5py.File('data/'+filename+'.hdf','r')#20kScanLPSim
+
+kesy=list(f.keys())
+kesy2=[i[4:] for i in kesy]
+kesy2.sort(key=int)
+kesy=['page'+i for i in kesy2[:]]
+
+# if 'page2' in kesy:
+#     kesy=kesy[:-2]
+
+def Gauss(x, A, B,C):
+    y = A/(B*np.sqrt(2*np.pi))*np.exp(-1*((x-C)/B)**2)
+    return y
+
+def FWHM(X,Y):
+    half_max = max(Y) / 2.
+    d = np.sign(half_max - np.array(Y[0:-1])) - np.sign(half_max - np.array(Y[1:]))
+    left_idx = np.where(d > 0)[0]
+    right_idx = np.where(d < 0)[-1]
+    try:
+        if not right_idx:
+            right_idx=len(d)
+    except:
+        print(right_idx)
+    return X[right_idx] - X[left_idx]
+
+
+listl=[]
+listlunit=[]
+binl=[]
+maxel=[]
+maxcl=[]
+imsumsl=[]
+kesyremove=[]
+fwhml=[]
+
+order=2
+sp='Chirp'
+
+#X
+pix2mmX=0.00882854
+pix2ps= 30.82*pix2mmX**-1 #41.18 Xband
+
+#Y
+pix2mmY=0.0088349
+dispscrn10=1.15#3.45 
+pix2perc=pix2mmY**-1*dispscrn10
+
+im=np.rot90(f['page1']['Y'][:])
+im_shape=im.shape
+sumll=range(0,im_shape[0],im_shape[0]//50)
+f.close()
+
+def spreader(sp, cam=False,f=h5py.File('data/'+filename+'.hdf','r')):
+    edgex=np.linspace((-im_shape[1]/2)/pix2ps,(im_shape[1]/2)/pix2ps,im_shape[1]) #in px 858+/-125
+    edgey=np.linspace(-im_shape[0]/2/pix2perc,im_shape[0]/2/pix2perc,im_shape[0]) #disp =1.016 m/% -524 608
+    if cam:
+        if sp=='Slice':
+            for i in kesy:
+                try:
+                    testsli=np.rot90(f[i]['Y'][:])[:] #2 fs per bckt, 20 fs window [:,40:50] looks gud
+                    meansli=np.argmax(np.sum(testsli,axis=0))
+                    testsli=testsli[:,meansli-25:meansli+25]
+                    edge=edgey
+                    bini=[np.sum(testsli,axis=1),edge]
+                    mean = np.average(bini[1], weights=bini[0])
+                    var = np.average((bini[1] - mean)**2, weights=bini[0])
+                    std=np.sqrt(var)
+                    listl.append(std)
+                    binl.append(bini)
+                except:
+                    kesy.remove(i)
+        if sp=='E':
+            for i in kesy:
+                testsli=np.rot90(f[i]['Y'][:])[:] #2 fs per bckt, 20 fs window [:,40:50] looks gud
+                edge=edgey
+                bini=[np.sum(testsli,axis=1),edge]
+                mean = np.average(bini[1], weights=bini[0])
+                var = np.average((bini[1] - mean)**2, weights=bini[0])
+                std=np.sqrt(var)
+                listl.append(std)
+                binl.append(bini)
+        if sp=='Bunch':
+            for i in kesy:
+                testsli=np.rot90(f[i]['Y'][:])[:] #2 fs per bckt, 20 fs window [:,40:50] looks gud
+                edge=edgex
+                tempsum=np.sum(testsli[:],axis=0) #900:925
+                bini=[tempsum,edge]
+                
+                # Stats calculation
+                # mean = np.average(bini[1], weights=bini[0])
+                # var = np.average((bini[1] - mean)**2, weights=bini[0])
+                # std=np.sqrt(var)
+                
+                #Rough FWHM
+                fwhm=FWHM(edge,tempsum)[0]
+                
+                listl.append(fwhm)
+                binl.append(bini)
+        if sp=='Chirp': #ANYTHING WITH #2 IS FOR SUMMING SLICES
+            for i in kesy:
+                im=np.rot90(f[i]['Y'][:])[:]
+                
+                imsums=[]
+                window_width=21
+                for j in sumll[:-1]: #LOOP FOR MOVING AVERAGE FILTER
+                    data=np.sum(im[int(j):int(j)+1],axis=0)
+                    cumsum_vec = np.cumsum(np.insert(data, 0, 0)) 
+                    ma_vec = (cumsum_vec[window_width:] - cumsum_vec[:-window_width]) / window_width
+                    imsums.append(ma_vec)
+                imsums=np.asarray(imsums)
+                
+                # imsums=np.array([savgol_filter(np.sum(im[int(j):int(j)+1],axis=0),3,51) for j in sumll[:-1]]) #SAVGOL FILTER
+                
+                maxr=np.array([np.argmax(j) for j in im])
+                maxr2=np.array([np.argmax(j) for j in imsums])
+                
+                maxc=np.array([im[i][maxr[i]] for i in range(len(im))]) #Counts in max point
+                maxc2=np.array([imsums[i][maxr2[i]] for i in range(len(imsums))]) #Counts in max point
+                
+                
+                maxe=np.array([edgex[i] for i in maxr])
+                maxe2=np.array([edgex[i] for i in maxr2])
+                
+                fitsumedge=[np.flip(edgey)[j] for j in sumll[1:]]
+                fitsum_for_fit=[]
+                maxe_for_fit=[]
+                
+                for i in range(len(fitsumedge)):
+                    if maxc2[i]>np.amax(maxc2)/2: 
+                        fitsum_for_fit.append(fitsumedge[i])
+                        maxe_for_fit.append(maxe2[i])
+                        
+                fitsum_for_fit=np.asarray(fitsum_for_fit)
+                maxe_for_fit=np.asarray(maxe_for_fit)
+                        
+                if order==2:
+                    fit=np.polyfit(maxe_for_fit,fitsum_for_fit,2,full=True) #w=maxc,np.flip(edgey)
+                    fitunit=np.polyfit(fitsum_for_fit/100,maxe_for_fit*1e-12*2.998e8,2)
+                else:
+                    fit=np.polyfit(np.flip(edgey)[50:],maxe[50:],1,full=True)
+                fit=fit[:2]
+                listl.append(fit[0])
+                listlunit.append(fitunit)
+                binl.append(fit[1][0])
+                maxel.append(maxe2[:])
+                maxcl.append(maxc2)
+                imsumsl.append(imsums)
+                # plt.figure()
+                # plt.plot(edgex[40:60],maxe[40:60],color='r')
+                # plt.plot(edgex[40:60],fit[0][0]*edgex[40:60]+fit[0][1],color='r')
+                
+spreader(sp,True)
+listl=np.asarray(listl)
+#%%
+def plotfit(indx,cam=True,f=h5py.File('data/'+filename+'.hdf','r')):
+    edgex=np.linspace((-im_shape[1]/2)/pix2ps,(im_shape[1]/2)/pix2ps,im_shape[1]) #in px 858+/-125
+    edgey=np.linspace(-im_shape[0]/2/pix2perc,im_shape[0]/2/pix2perc,im_shape[0]) #disp =1.016 m/% -524 608
+    if sp=='Chirp':
+        i=kesy[indx]
+        if cam:
+            im=np.rot90(f[i]['Y'])[:]
+            edgex=edgex[:]
+            plt.figure()
+            # plt.imshow(im,extent=[edgex[0],edgex[-1],edgey[0],edgey[-1]],aspect='equal', 
+            #             cmap=mpl.colormaps['jet'],interpolation='None')#,vmax=0.001)
+            # plt.colorbar()
+            edgepl=[edgey[i] for i in sumll[1:]]
+            plt.scatter(maxel[indx],np.flip(edgepl),color='r',marker='+')
+            fitcut=(0,299)
+            if order==2:
+                plt.plot(edgex[fitcut[0]:fitcut[1]],(listl[indx][0]*edgex**2+listl[indx][1]*edgex+listl[indx][2])[fitcut[0]:fitcut[1]],
+                          label=f'{listl[indx][0]:.3f} ps$^-$$^2$ \n  {listl[indx][1]:.3f} ps$^-$$^1$ \n {listl[indx][2]:.3f}',
+                            color='y',linestyle='--')
+            else:
+                plt.plot((listl[indx][0]*edgey+listl[indx][1])[fitcut[0]:fitcut[1]],edgey[fitcut[0]:fitcut[1]],
+                          label='Chirp='+str(round(listl[indx][0],3))+'ps$^{-1}$',color='y',linestyle='--')
+            plt.xlabel('$\Delta$t [ps]')
+            plt.ylabel('$\Delta$E/E [%]')
+            # plt.title(f'BC1 SX Amp = {BC1Sx2[indx]:.3f} A')
+            # plt.legend(fontsize='small')
+            # plt.savefig('figs/AngelholmEx.png',dpi=600,bbox_inches='tight')
+    else:
+        # fit_y = Gauss(binl[indx][1], listl[indx,0], listl[indx,1],listl[indx,2])
+        mean = np.average(binl[indx][1], weights=binl[indx][0])
+        var = np.average((binl[indx][1] - mean)**2, weights=binl[indx][0])
+        stdfs=1000*np.sqrt(var)
+        stdmm=np.sqrt(var)*pix2ps*pix2mmX
+        # plt.plot(binl[indx][1], fit_y, '-', label='fit $\sigma$='+str(round(listl[indx,1],3)))
+        if sp=='Bunch':
+            plt.plot(binl[indx][1]*1000, binl[indx][0], '-', label=f'data RMS = {stdfs:.3f} fs') #SX = {BC1Sx[indx]:.3f} A,
+            plt.xlabel('$\Delta$t [fs]')
+            print(f'stat mean={mean:.4f} ps and std={stdfs:.4f} fs ({stdmm:.4f} mm)')
+        else:
+            plt.plot(binl[indx][1], binl[indx][0], '-', label=f'RMS = {np.sqrt(var):.3f} %')
+            plt.xlabel('$\Delta$E/E [%]')
+            print(f'stat mean={mean:.4f} % and std={np.sqrt(var):.4f} %')
+
+        plt.legend(fontsize='x-small')
+        
+
+plotfit(-1)
+
+#%%
+f=h5py.File('data/'+filename+'.hdf','r')
+hl=[[] for i in kesy]
+call=['Slice','E','Bunch','Chirp'] #Saving done in this order
+for i in range(4):
+    listl=[]
+    binl=[]
+    maxel=[]
+    spreader(call[i],True)
+    if call[i]=='Chirp':
+        for j in range(len(kesy)):
+            hl[j].append((listl[j][0]))
+    else:
+        for j in range(len(listl)):
+            hl[j].append(abs(listl[j]))
+
+Xsave=[f[i]['X'][:] for i in kesy]
+
+with h5py.File('data/SwissFEL_XCCBand_Spreads_FWHMBL.hdf','w') as hf:
+    hl=np.asarray(hl)
+    for i in range(len(hl)):
+        grp=hf.create_group('page'+str(i+1))
+        grp.create_dataset('Y',data=hl[i])
+        grp.create_dataset('X',data=Xsave[i])
+
+f.close()
+
+#%%
+f.close()

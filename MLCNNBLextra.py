@@ -64,24 +64,20 @@ kesy2.sort(key=int)
 kesy=['page'+i for i in kesy2]
 
 kesy=blkey[:-8]
-#X=[[] for i in range(len(scanlvolt02[:]))]
-'''
-X=[[sxscanl1[i]/max(abs(sxscanl1[:])),
-    sxscanl2[i]/max(sxscanl2[:])] 
-   for i in range(len(sxscanl2[:]))]
 
-'''
+blindex=[int(exkey[4:])-1 for exkey in kesy]
+
 X=[[scanlphs01[i]/max(scanlphs01[:]),
     scanlphs02[i]/max(scanlphs02[:]),
     scanlvolt01[i]/max(scanlvolt01[:]),
     scanlvolt02[i]/max(scanlvolt02[:])] 
-   for i in range(len(scanlvolt02[:])-8)]
+   for i in blindex]
 
-dispmask=[4,5,6,20]
-for j in range(len(kesy)):
-    tempb=np.array([bpmf[kesy[j]]['Cx'][r] for r in dispmask])
-    #range(21)
-    X[j]+=list(tempb/max(abs(tempb)))
+# dispmask=[4,5,6,20]
+# for j in range(len(kesy)):
+#     tempb=np.array([bpmf[kesy[j]]['Cx'][r] for r in dispmask])
+#     #range(21)
+#     X[j]+=list(tempb/max(abs(tempb)))
         #X[j].append(bpmf[kesy[j]]['Cy'][r]/max(abs(bpmf[kesy[j]]['Cy'][:])))
 
 X=np.asarray(X)
@@ -95,7 +91,7 @@ for k in range(len(Y)): #Set low intensity pixels to 0?
             if Y[k][i][j]<=0.01:
                 Y[k][i][j]=0.0
   '''              
-X,Xtest,Y,Ytest=train_test_split(X,Y,test_size=0.40,shuffle=False)
+X,Xtest,Y,Ytest=train_test_split(X,Y,test_size=0.28,shuffle=False)
 
 im_shape=Y[0].shape
 

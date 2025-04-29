@@ -37,22 +37,22 @@ def plot_loss(history,title):
   plt.grid(True)
 
 
-wandb.init(
-    # set the wandb project where this run will be logged
-    project="CNNSim",
+# wandb.init(
+#     # set the wandb project where this run will be logged
+#     project="CNNSim",
     
-    # track hyperparameters and run metadata
-    config={
-        "layer1": 200,
-        "activation1": "relu",
-        "layer2": 200,
-        "activation2": "relu",
-        "epoch": 750,
-        'learning_rate': 1e-4
-    }
-)
+#     # track hyperparameters and run metadata
+#     config={
+#         "layer1": 200,
+#         "activation1": "relu",
+#         "layer2": 200,
+#         "activation2": "relu",
+#         "epoch": 750,
+#         'learning_rate': 1e-4
+#     }
+# )
 
-config=wandb.config
+# config=wandb.config
 
 def ssim_loss(y_true, y_pred):
     ssiml=np.array([ssim(y_true[i], y_pred[i],win_size=9) for i in tf.range(len(y_true))]) #window?
@@ -125,8 +125,8 @@ bpmf.close()
 model= tf.keras.models.Sequential()
 
 def buildModel(model,modelname,inputs,labels,trainb=True): #For 200x200 images, multiply stuff by 4
-    model.add(tf.keras.layers.Dense(config.layer1, activation=config.activation1))
-    model.add(tf.keras.layers.Dense(config.layer2, activation=config.activation2))
+    model.add(tf.keras.layers.Dense(200, activation='relu'))
+    model.add(tf.keras.layers.Dense(200, activation='relu'))
     #model.add(tf.keras.layers.Dropout(0.5))
     model.add(tf.keras.layers.Dense(10000, activation='relu'))
     model.add(tf.keras.layers.Reshape((10,10,100)))
@@ -143,9 +143,9 @@ def buildModel(model,modelname,inputs,labels,trainb=True): #For 200x200 images, 
     
     schedul= tf.keras.callbacks.LearningRateScheduler(scheduler)
     
-    model.compile(optimizer=tf.keras.optimizers.Adam(learning_rate=config.learning_rate),loss='mean_absolute_error')
+    model.compile(optimizer=tf.keras.optimizers.Adam(learning_rate=1e-4),loss='mean_absolute_error')
     if trainb:
-        history=model.fit(inputs,labels,batch_size=250,epochs=config.epoch, validation_split=0.01, callbacks=[mcp_save], verbose=10)
+        history=model.fit(inputs,labels,batch_size=250,epochs=800, validation_split=0.01, callbacks=[mcp_save], verbose=10)
         
         plot_loss(history,modelname)
     
@@ -193,29 +193,32 @@ def plotim(i,fft=False,save=''):
         Yim=np.rot90(Ytest[i])
         diffim=np.rot90(diff[i])
         
+        #IFF you've run NNEdges.py before
+        # Xedgep=np.linspace(YpredEdge[i,0],YpredEdge[i,1],3)
+        # Yedgep=np.linspace(YpredEdge[i,2],YpredEdge[i,3],5)
+        
         fig,[ax1,ax2,ax3]=plt.subplots(1,3,sharey=True)
         fig.tight_layout()
         #fig.suptitle('TDC Results '+str(i),y=0.8)
         ax1.imshow(Ypim,vmin=0,vmax=max(np.matrix.flatten(Ytest[i])))
         ax1.set_title('Prediction')
-        ax1.set_ylabel('$\Delta$E/E')
-       # ax1.set_xticks([0,50,99])
-       # ax1.set_xticklabels(Xedgep.round(2))
-       # ax1.set_yticks([0,25,50,75,99])
-       # ax1.set_yticklabels(Yedgep.round(2))
+        ax1.set_ylabel('$\Delta$E/E [%]')
+        # ax1.set_xticks([0,50,99])
+        # ax1.set_xticklabels(Xedgep.round(2))
+        # ax1.set_yticks([0,25,50,75,99])
+        # ax1.set_yticklabels(Yedgep.round(2))
         ax2.imshow(Yim,vmin=0,vmax=max(np.matrix.flatten(Ytest[i])))
         ax2.set_title('Simulated')
-        ax2.set_xlabel('t')
-        #ax2.set_xticks([0,50,99])
-        #ax2.set_xticklabels(Xedgep.round(2))
+        ax2.set_xlabel('t [ps]')
+        # ax2.set_xticks([0,50,99])
+        # ax2.set_xticklabels(Xedgep.round(2))
         ax3.imshow(diffim,vmin=0,vmax=max(np.matrix.flatten(Ytest[i])))
         ax3.set_title('Abs. Diff.')
-        #ax3.set_xticks([0,50,99])
-        #ax3.set_xticklabels(Xedgep.round(2))
+        # ax3.set_xticks([0,50,99])
+        # ax3.set_xticklabels(Xedgep.round(2))
         if len(save)>0:
             plt.savefig('Figs/'+str(save),dpi=200,bbox_inches='tight')
         
-plotim(1)
 
 Ytest2=[np.matrix.flatten(i) for i in Ytest]
 Ypred2=[np.matrix.flatten(i) for i in Ypred]
@@ -229,11 +232,13 @@ meantrue=[i-np.mean(i) for i in Ytest2]
 Rl=[1-sum(diff2[i]**2)/sum(meantrue[i]**2) for i in range(len(diff2))]
 print(f'SLAC Score [R²]: {np.mean(Rl):.3f}')
 
-print(f'Mean SSIM: {ssim_loss(Ytest,Ypred):.3f}')
+# print(f'Mean SSIM: {ssim_loss(Ytest,Ypred):.3f}')
+
+plotim(np.argmax(Rl))
 
 #rfile=h5py.File('Data/cleansave2206NoSet','r')
 
 #rX=np.array([rfile[i]['X'][:] for i in kesy[:len(rfile.keys())]])
 #rY=[rfile[i]['Y'][:] for i in kesy[:len(rfile.keys())]]
-wandb.log({"R2": np.mean(Rl), 'SSIM': ssim_loss(Ytest,Ypred)})
-wandb.finish()
+# wandb.log({"R2": np.mean(Rl), 'SSIM': ssim_loss(Ytest,Ypred)})
+# wandb.finish()

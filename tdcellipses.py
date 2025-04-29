@@ -8,6 +8,12 @@ Created on Thu Sep 21 15:32:11 2023
 import h5py
 import numpy as np
 import matplotlib.pyplot as plt
+import os
+
+wd='C:\\Users\\johlun\\Documents\\Python Scripts'
+
+if os.getcwd()!=wd:
+    os.chdir(wd)
 
 f=h5py.File('data/PhaseScanFull360BPMs250Vv3.hdf','r')
 kesy=list(f.keys())

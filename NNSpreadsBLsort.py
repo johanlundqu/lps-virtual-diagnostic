@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-NN predicting energy, slice energy spreads and bunch length.
+NN predicting energy, slice energy spreads and bunch length. Run blsorting.py first.
 """
 
 import tensorflow as tf
@@ -11,6 +11,8 @@ import matplotlib.pyplot as plt
 from sklearn.model_selection import train_test_split
 import os
 from typing import List, Optional, Union, Tuple
+import blsorting
+
 
 wd='C:\\Users\\johlun\\Documents\\Python Scripts'
 
@@ -58,12 +60,12 @@ kesy=['page'+i for i in kesy2]
 kesy=blkey
 print('done1')
 #X=[[] for i in range(len(scanlvolt02[:]))]
-
+blindex=[int(exkey[4:])-1 for exkey in blkey]
 X=[[scanlphs01[i]/max(scanlphs01[:]),
     scanlphs02[i]/max(scanlphs02[:]),
     scanlvolt01[i]/max(scanlvolt01[:]),
     scanlvolt02[i]/max(scanlvolt02[:])] 
-   for i in range(len(scanlvolt02[:]))]
+   for i in blindex]
 
 # for j in range(len(scanlvolt02[:])):
 #     for r in range(21):
@@ -82,7 +84,7 @@ Y=[list(f[i][2:3]) for i in kesy]#=np.asarray([list(f[i])+list(np.reshape(fhet[i
 Y=np.asarray(Y)
 print('done3')
 
-X,Xtest,Y,Ytest=train_test_split(X,Y,test_size=0.40,shuffle=False)
+X,Xtest,Y,Ytest=train_test_split(X,Y,test_size=0.28,shuffle=False)
 
 X = X.reshape(len(X), 1, len(X[0]))
 Xtest  = Xtest.reshape(len(Xtest),1, len(Xtest[0]))
@@ -104,11 +106,13 @@ bpmf.close()
 model= tf.keras.models.Sequential()
 
 def buildModel(model,modelname,inputs,labels,trainb=True): #For 200x200 images, multiply stuff by 4
-    model.add(tf.keras.layers.LSTM(500, activation='tanh',input_shape=(1, 4), return_sequences=True))
-    model.add(tf.keras.layers.LSTM(500, activation='tanh',input_shape=(1, 4), return_sequences=True))
-    #model.add(tf.keras.layers.Dense(200, activation='relu'))
+    model.add(tf.keras.layers.LSTM(5, activation='relu',input_shape=(1, 4), return_sequences=True))
+    model.add(tf.keras.layers.LSTM(5, activation='relu',input_shape=(1, 4), return_sequences=True))
+    # model.add(tf.keras.layers.Dense(4, activation='relu'))
+    # model.add(tf.keras.layers.Dense(1, activation='relu'))
+
     #model.add(tf.keras.layers.Dropout(0.5))
-    model.add(tf.keras.layers.LSTM(1, activation='tanh',input_shape=(1, 4)))#, return_sequences=True))
+    model.add(tf.keras.layers.LSTM(1, activation='relu',input_shape=(1, 4)))#, return_sequences=True))
 
     mcp_save = tf.keras.callbacks.ModelCheckpoint('Nets/mdl'+modelname+'_wts.hdf5', 
                                                   save_best_only=True, 
@@ -117,13 +121,13 @@ def buildModel(model,modelname,inputs,labels,trainb=True): #For 200x200 images, 
     
     schedul= tf.keras.callbacks.LearningRateScheduler(scheduler)
     
-    model.compile(optimizer=tf.keras.optimizers.Adam(learning_rate=1e-4),loss='mean_absolute_error')
+    model.compile(optimizer=tf.keras.optimizers.Adam(learning_rate=50e-5),loss='mean_absolute_error')
     if trainb:
-        history=model.fit(inputs,labels,batch_size=32,epochs=400, validation_split=0.01, callbacks=[mcp_save], verbose=1)
+        history=model.fit(inputs,labels,batch_size=32,epochs=200, validation_split=0.01, callbacks=[mcp_save], verbose=1)
         
         plot_loss(history,modelname)
     
-        model.load_weights('Nets/mdl'+modelname+'_wts.hdf5')
+        # model.load_weights('Nets/mdl'+modelname+'_wts.hdf5')
     else:
         history=model.fit(inputs,labels,batch_size=5000,epochs=1, validation_split=0.01)
 
@@ -134,61 +138,8 @@ buildModel(model, 'spread',X, Y,True)
 #%%### EVAL ####
 YpredEdge=model.predict(Xtest)
 
-
-model.evaluate(Xtest,Ytest)
-
-Ytest=Ytest.reshape(len(Ytest),len(Ytest[0]))
-YpredEdge=YpredEdge.reshape(len(Ytest),len(Ytest[0]))
-
-fig,((ax1,ax2),(ax3,ax4))=plt.subplots(2,2)#,width_ratios=[5,5,5])
-
-fig.tight_layout()
-
-line=np.linspace(np.amin(Ytest[:,0]),np.amax(Ytest[:,0]),100)
-ax1.plot(line,line,linestyle='--',color='black')
-x1=ax1.scatter(Ytest[:,0],YpredEdge[:,0],marker='.',label='Slice E Spread')#,c=Xtest[:,2]) #'X Edge 1 Predictions'
-ax1.legend(prop={'size':8})
-ax1.set_xlabel('Truth [%]') #True X Edge 1 [ps]
-ax1.set_ylabel('Prediction [%]') #'Predicted X Edge 1 [ps]'
-
-line=np.linspace(np.amin(Ytest[:,1]),np.amax(Ytest[:,1]),100)
-ax2.plot(line,line,linestyle='--',color='black')
-ax2.scatter(Ytest[:,1],YpredEdge[:,1],marker='.',label='Full E spread')#,c=Xtest[:,2])
-ax2.legend(prop={'size':8})
-ax2.set_xlabel('Truth [%]')
-ax2.set_ylabel('Prediction [%]')
-
-line=np.linspace(np.amin(Ytest[:,2]),np.amax(Ytest[:,2]),100)
-ax3.plot(line,line,linestyle='--',color='black')
-ax3.scatter(Ytest[:,2],YpredEdge[:,2],marker='.',label='Bunch length')#,c=Xtest[:,2])
-ax3.legend(prop={'size':8})
-ax3.set_ylabel('Prediction [ps]')
-ax3.set_xlabel('Truth [ps]')
-#plt.colorbar(x1,ax=ax3,label='L01 Voltage Offset [%]')
-
-
-line=np.linspace(np.amin(Ytest[:,3])*normch,np.amax(Ytest[:,3])*normch,100)
-ax4.plot(line,line,linestyle='--',color='black')
-ax4.scatter(Ytest[:,3]*normch,YpredEdge[:,3]*normch,marker='.',label='Chirp')#,c=Xtest[:,2])
-ax4.legend()
-ax4.set_xlabel('Truth [/ps]')
-#ax4.xlabel('True Y Edge 2 [%]')
-ax4.set_ylabel('Prediction [/ps]')
-
-#fig.supxlabel('Prediction')
-#fig.supylabel('Ground Truth')
-
-#plt.savefig('Figs/IPACFOMsPredictionSim.png',dpi=200,bbox_inches='tight')
-
-diffsE=Ytest[:,0]-YpredEdge[:,0]
-diffE=Ytest[:,1]-YpredEdge[:,1]
-diffB=Ytest[:,2]-YpredEdge[:,2]
-diffC=Ytest[:,3]-YpredEdge[:,3]
-
-RMSX=np.sum(diffsE**2)**(1/2)/len(diffsE)
-RMSY=np.sum(diffE**2)**(1/2)/len(diffE)
-
-RMSB=np.sum(diffB**2)**(1/2)/len(diffB)
-RMSC=np.sum(diffC**2)**(1/2)/len(diffC)
-
-print(f'RMS slice E: {RMSX:.5f}%, RMS full E: {RMSY:.5f}%, RMS Bunch: {RMSB*1000:.5f} fs, RMS Chirp: {RMSC:.5f} /ps')
+plt.plot(range(2500-len(YpredEdge),2500),YpredEdge[:,0], label='Model Prediction')
+plt.plot(plotting[:2500-len(YpredEdge)],color='r',label='Training Data')
+plt.plot(range(2500-len(YpredEdge),2500),plotting[2500-len(YpredEdge):2500],color='r',linestyle='--',label='Test Data')
+plt.legend()
+plt.ylabel('Bunch Length [ps]')

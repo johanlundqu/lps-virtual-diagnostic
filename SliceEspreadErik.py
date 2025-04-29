@@ -11,19 +11,22 @@ import os
 from scipy.optimize import curve_fit
 from scipy.signal import savgol_filter #Smoothing for chirp fits?
 
-wd='C:\\Users\\johlun\\Documents\\Python Scripts'
+wd='C:\\Users\\johlun\\OneDrive - Lund University\\Dokument\\Python Scripts'
 
 if os.getcwd()!=wd:
     os.chdir(wd)
-f=h5py.File('data/1009BC1SXScanClean.hdf','r')#20kScanLPSim
 
-BC1Sx=np.linspace(3,9.6,25)
+datapath='V://controlroom/data/20241126/'
+filename='1126_9000Data'
+f=h5py.File(datapath+filename+'.hdf','r')#20kScanLPSim
+
+BC1Sx=np.linspace(2.4,9.4,25)
 BC1Sx2=np.repeat(BC1Sx,5)
 
 kesy=list(f.keys())
 kesy2=[i[4:] for i in kesy]
 kesy2.sort(key=int)
-kesy=['page'+i for i in kesy2]
+kesy=['page'+i for i in kesy2[:]]
 
 # if 'page2' in kesy:
 #     kesy=kesy[:-2]
@@ -33,19 +36,21 @@ def Gauss(x, A, B,C):
     return y
 
 listl=[]
+listlunit=[]
+listlmean=[]
 binl=[]
 maxel=[]
 maxcl=[]
 imsumsl=[]
+kesyremove=[]
 
 order=2
-sp='Chirp'
-sumll=range(0,1200,100)
+sp='Bunch'
 
 #CAM10 Conversions
 #X
 pix2mmX=0.00722543#0.00588 #mm/px
-pix2ps=360/(330)*6.9*pix2mmX**-1 #px/ps 30.8131e12*360*2.9985e9 Sept 2023:9.96257
+pix2ps=360/(330)*2.7*pix2mmX**-1 #px/ps 30.8131e12*360*2.9985e9 Sept 2023:9.96257 Oct [THE BIG DATASET]:7.31788
 
 #Y
 pix2mmY=0.00726744 #mm/px
@@ -53,44 +58,68 @@ dispscrn10=10.160 #mm/% 0.323443 BC1
 pix2perc=pix2mmY**-1*dispscrn10
 
 im_shape=f['page1']['Y'][:].shape
+sumll=range(0,im_shape[1],int(im_shape[1]/20))
+f.close()
 
-def spreader(sp, cam=False):
+def spreader(sp, cam=False,f=h5py.File(datapath+filename+'.hdf','r')):
     edgex=np.linspace((-im_shape[0]/2)/pix2ps,(im_shape[0]/2)/pix2ps,im_shape[0]) #in px 858+/-125
     edgey=np.linspace(-im_shape[1]/2/pix2perc,im_shape[1]/2/pix2perc,im_shape[1]) #disp =1.016 m/% -524 608
     if cam:
         if sp=='Slice':
             for i in kesy:
-                testsli=np.rot90(f[i]['Y'][:])[:] #2 fs per bckt, 20 fs window [:,40:50] looks gud
-                meansli=np.argmax(np.sum(testsli,axis=0))
-                testsli=testsli[:,meansli-25:meansli+25]
-                edge=edgey
-                # try:
-                #     parameters, covariance = curve_fit(Gauss, edge, np.sum(testsli,axis=1))
-                # except:
-                #     print(i)
-                # listl.append(parameters)
-                binl.append([np.sum(testsli,axis=1),edge])
+                try:
+                    testsli=np.rot90(f[i]['Y'][:])[:] #2 fs per bckt, 20 fs window [:,40:50] looks gud
+                    meansli=np.argmax(np.sum(testsli,axis=0))
+                    testsli=testsli[:,meansli-25:meansli+25]
+                    edge=edgey
+                    bini=[np.sum(testsli,axis=1),edge]
+                    mean = np.average(bini[1], weights=bini[0])
+                    var = np.average((bini[1] - mean)**2, weights=bini[0]) #Compare: std_x = np.sqrt( np.trapz( xpoints_h, x * (xpoints_h - mean_x)**2 ) / np.trapz( xpoints_h, x  ) )
+                    std=np.sqrt(var)
+                    listl.append(std)
+                    binl.append(bini)
+                except:
+                    kesy.remove(i)
         if sp=='E':
             for i in kesy:
                 testsli=np.rot90(f[i]['Y'][:])[:] #2 fs per bckt, 20 fs window [:,40:50] looks gud
                 edge=edgey
-                parameters, covariance = curve_fit(Gauss, edge, np.sum(testsli,axis=1))
-                listl.append(parameters)
-                binl.append([np.sum(testsli,axis=1),edge])
+                bini=[np.sum(testsli,axis=1),edge]
+                mean = np.average(bini[1], weights=bini[0])
+                var = np.average((bini[1] - mean)**2, weights=bini[0])
+                std=np.sqrt(var)
+                listl.append(std)
+                binl.append(bini)
         if sp=='Bunch':
             for i in kesy:
                 testsli=np.rot90(f[i]['Y'][:])[:] #2 fs per bckt, 20 fs window [:,40:50] looks gud
                 edge=edgex
                 tempsum=np.sum(testsli[:],axis=0) #900:925
-                # parameters, covariance = curve_fit(Gauss, edge, tempsum)
-                # listl.append(parameters)
-                binl.append([tempsum,edge])
-                # plt.figure()
-                # plt.imshow(testsli[900:925])
-        if sp=='Chirp':
+                bini=[tempsum,edge]
+                mean = np.average(bini[1], weights=bini[0])
+                var = np.average((bini[1] - mean)**2, weights=bini[0])
+                std=np.sqrt(var)
+                listl.append(std)
+                # mean_x = np.trapz(  bini[0] * bini[1] ,bini[1]) / np.trapz( bini[0], bini[1]  )
+                # listlunit.append(np.sqrt( np.trapz( bini[0] * (bini[1] - mean_x)**2, bini[1] ) / np.trapz( bini[0], bini[1]  ) ))
+                # listlmean.append(mean_x)
+                binl.append(bini)
+        if sp=='Chirp': #ANYTHING WITH #2 IS FOR SUMMING SLICES
             for i in kesy:
+
                 im=np.rot90(f[i]['Y'][:])[:]
-                imsums=np.array([savgol_filter(np.sum(im[int(j):int(j)+1],axis=0),55,2) for j in sumll[:-1]])
+                
+                imsums=[]
+                window_width=31
+                for j in sumll[:-1]: #LOOP FOR MOVING AVERAGE FILTER
+                    data=np.sum(im[int(j):int(j)+1],axis=0)
+                    cumsum_vec = np.cumsum(np.insert(data, 0, 0)) 
+                    ma_vec = (cumsum_vec[window_width:] - cumsum_vec[:-window_width]) / window_width
+                    imsums.append(ma_vec)
+                imsums=np.asarray(imsums)
+                
+                # imsums=np.array([savgol_filter(np.sum(im[int(j):int(j)+1],axis=0),3,51) for j in sumll[:-1]]) #SAVGOL FILTER
+                
                 maxr=np.array([np.argmax(j) for j in im])
                 maxr2=np.array([np.argmax(j) for j in imsums])
                 
@@ -102,21 +131,29 @@ def spreader(sp, cam=False):
                 maxe2=np.array([edgex[i] for i in maxr2])
                 
                 fitsumedge=[np.flip(edgey)[j] for j in sumll[1:]]
-                
                 fitsum_for_fit=[]
                 maxe_for_fit=[]
                 
                 for i in range(len(fitsumedge)):
-                    if maxc2[i]>20.0:
+                    if maxc2[i]>np.amax(maxc2)/10: 
+                        fitsum_for_fit.append(fitsumedge[i])
+                        maxe_for_fit.append(maxe2[i])
+                if len(fitsum_for_fit)==0:
+                    for i in range(len(fitsumedge)):
                         fitsum_for_fit.append(fitsumedge[i])
                         maxe_for_fit.append(maxe2[i])
                         
+                fitsum_for_fit=np.asarray(fitsum_for_fit)
+                maxe_for_fit=np.asarray(maxe_for_fit)
+                        
                 if order==2:
                     fit=np.polyfit(fitsum_for_fit,maxe_for_fit,2,full=True) #w=maxc,np.flip(edgey)
+                    fitunit=np.polyfit(fitsum_for_fit/100,maxe_for_fit*1e-12*2.998e8,2)
                 else:
                     fit=np.polyfit(np.flip(edgey)[50:],maxe[50:],1,full=True)
                 fit=fit[:2]
                 listl.append(fit[0])
+                listlunit.append(fitunit)
                 binl.append(fit[1][0])
                 maxel.append(maxe2[:])
                 maxcl.append(maxc2)
@@ -128,7 +165,7 @@ def spreader(sp, cam=False):
 spreader(sp,True)
 listl=np.asarray(listl)
 
-def plotfit(indx,cam=False):
+def plotfit(indx,cam=True,f=h5py.File(datapath+filename+'.hdf','r')):
     edgex=np.linspace((-im_shape[0]/2)/pix2ps,(im_shape[0]/2)/pix2ps,im_shape[0]) #in px 858+/-125
     edgey=np.linspace(-im_shape[1]/2/pix2perc,im_shape[1]/2/pix2perc,im_shape[1]) #disp =1.016 m/% -524 608
     if sp=='Chirp':
@@ -152,9 +189,9 @@ def plotfit(indx,cam=False):
                           label='Chirp='+str(round(listl[indx][0],3))+'ps$^{-1}$',color='y',linestyle='--')
             plt.xlabel('$\Delta$t [ps]')
             plt.ylabel('$\Delta$E/E [%]')
-            plt.title(f'BC1 SX Amp = {BC1Sx2[indx]:.3f} A')
+            # plt.title(f'BC1 SX Amp = {BC1Sx2[indx]:.3f} A')
             # plt.legend(fontsize='small')
-            # plt.savefig(f'figs/1009BC1SXFit.png',dpi=600,bbox_inches='tight')
+            # plt.savefig('figs/ErikMACEx.png',dpi=600,bbox_inches='tight')
     else:
         # fit_y = Gauss(binl[indx][1], listl[indx,0], listl[indx,1],listl[indx,2])
         mean = np.average(binl[indx][1], weights=binl[indx][0])
@@ -173,23 +210,39 @@ def plotfit(indx,cam=False):
 
         plt.legend(fontsize='x-small')
         
-        return stdmm
+        # return stdmm
 
-plotfit(110,True)
+plotfit(0)
 
-listlmean=np.array([np.mean(listl[i:i+5,0]) for i in range(0,len(listl),5)])
-plt.figure()
-plt.plot(BC1Sx2,listl[:,0],'+')
-plt.plot(BC1Sx,listlmean,'+',color='r', label='Mean')
-plt.xlabel('BC1 SX Current [A]')
-plt.ylabel('Quadratic Chirp Component')
-plt.legend()
-# plt.savefig('figs/1009BC1SXScanQuadChirpv2.png', dpi=400)
+# listlmean=np.array([np.mean(listl[i:i+5,0]) for i in range(0,len(listl),5)])
+# plt.figure()
+# plt.plot(BC1Sx2,listl[:,0],'+')
+# plt.plot(BC1Sx,listlmean,'+',color='r', label='Mean')
+# plt.xlabel('BC1 SX Current [A]')
+# plt.ylabel('Quadratic Chirp Component')
+# plt.legend()
+# plt.savefig('figs/1018BC1SXScanQuadChirp.png', dpi=400)
+
+# listlunit=np.asarray(listlunit)
+# plt.figure()
+# plt.plot(BC1Sx2,listlunit[:,0],'+')
+# plt.xlabel('BC1 SX Current [A]')
+# plt.ylabel('T$_{566}$ [m]')
+
+# plt.figure()
+# plt.plot(BC1Sx2,listlunit[:,1],'+')
+# plt.ylabel('R$_{56}$ [m]')
+# plt.xlabel('BC1 SX Current [A]')
+
+
+
 
 #%%
-hl=[[] for i in kesy]
+f=h5py.File('data/'+filename+'.hdf','r')
+hl=[[] for i in kesy[:]]
 call=['Slice','E','Bunch','Chirp'] #Saving done in this order
 for i in range(4):
+    print(call[i])
     listl=[]
     binl=[]
     maxel=[]
@@ -202,15 +255,40 @@ for i in range(4):
             for j in range(len(kesy)):
                 hl[j].append((listl[j][0]))
     else:
-        for j in range(len(kesy)):
-            hl[j].append(abs(listl[j][1]))
-'''
-hf=h5py.File('data/spreadschirpCam2K01.hdf','w')
-hl=np.asarray(hl)
-for i in range(len(hl)):
-    hf.create_dataset('page'+str(i+1),data=hl[i])
+        for j in range(len(listl)):
+            hl[j].append(abs(listl[j]))
+
+Xsave=[f[i]['X'][:] for i in kesy[:]]
+
+# hf=h5py.File('data/1025_400UniNormThreshBCwBCM_Spreads.hdf','w')
+# hl=np.asarray(hl[:-5])
+# for i in range(len(hl)):
+#     grp=hf.create_group('page'+str(i+1))
+#     grp.create_dataset('Y',data=hl[i])
+#     grp.create_dataset('X',data=Xsave[i])
     
-hf.close()
-'''
-#%%
+# hf.close()
 f.close()
+
+#%% Stupid inverted function way of finding matrix elements [This was real studid, actually gets me E(t), not t(E)]
+tfitl=[]
+for i in range(len(maxel)):
+    indx=i
+    dot=listl[indx]
+    maxel2=np.asarray(maxel[indx])
+    dot=np.asarray(dot)
+    tlpos=np.array([(-dot[1]+np.sqrt(dot[1]**2-4*dot[0]*(dot[2]-i)))/(2*dot[0]) for i in maxel2])
+    
+    x=np.where(np.isnan(tlpos))
+    
+    tlpos=np.delete(tlpos,x)
+    maxel2=np.delete(maxel2,x)
+    
+    tfit=np.polyfit(maxel2[:]/100,tlpos[:]*1e-12*2.998e8,2)
+    tfitl.append(tfit)
+
+plt.figure()
+plt.scatter(maxel2[:]/100,tlpos[:]*1e-12*2.998e8,marker='+')
+plt.plot(maxel2[:]/100,tfit[0]*maxel2[:]/100**2+tfit[1]*maxel2[:]/100+tfit[2])
+
+print(f'T_{566}={tfit[0]:.5f}, R_{56}={tfit[1]:.5f} ???')
