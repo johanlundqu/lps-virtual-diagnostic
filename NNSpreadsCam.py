@@ -39,7 +39,7 @@ def plot_loss(history,title):
 
 ##### DATA #####
 # f=h5py.File('data/0904_1018FilltimeScanRegion.hdf','r')
-fy=h5py.File('Data/FermiLHSCANS_Spreads_FWHMBL.hdf','r')
+fy=h5py.File('Data/1126_Spreads3.hdf','r')
 
 kesy=list(fy.keys())
 kesy2=[i[4:] for i in kesy]
@@ -58,6 +58,7 @@ y0=np.unique(y0[0])
 Xr=np.delete(Xr,y0,axis=0)
 Yr1=np.delete(Yr1,y0,axis=0)
 
+
 norms=[np.amax(abs(Yr1[:,i])) for i in range(4)]
 
 Yr=Yr1
@@ -68,12 +69,12 @@ Yr[:,3]=Yr1[:,3]/norms[3]
 # Xr[:,0]=Xr[:,0]/np.amax(Xr[:,0])
 # Xr[:,1]=Xr[:,1]/np.amax(Xr[:,1])
 
-# x0=np.where(Yr[:,1]<0.1)
-
-# Xr=np.delete(Xr,x0,axis=0)
-# Yr=np.delete(Yr,x0,axis=0)
+xl=np.where(Yr[:,1][3000:5000]>0.6) #Necessary cleaning for 1126_spreads3
+x0=[xi+3000 for xi in xl]
+Xr=np.delete(Xr,x0,axis=0)
+Yr=np.delete(Yr,x0,axis=0)
                 
-X,Xtest,Y,Ytest=train_test_split(Xr[:,60:],Yr,test_size=0.1,shuffle=True)#[:,list(range(10))+list(range(-4,-1))]
+X,Xtest,Y,Ytest=train_test_split(Xr[:,list(range(10))+list(range(-4,-1))],Yr,test_size=0.1,shuffle=True)#1126[:,list(range(10))+list(range(-4,-1))]#FERMI[:,60:]
 
 # f.close()
 
@@ -98,7 +99,7 @@ def buildModel(model,modelname,inputs,labels,trainb=True):
     
     model.compile(optimizer=tf.keras.optimizers.legacy.Adam(learning_rate=15e-5),loss='MSE')
     if trainb:
-        history=model.fit(inputs,labels,batch_size=16,epochs=400, validation_split=0.05, callbacks=[mcp_save,schedul], verbose=0)
+        history=model.fit(inputs,labels,batch_size=64,epochs=400, validation_split=0.05, callbacks=[mcp_save,schedul], verbose=1)
         
         plot_loss(history,modelname)
     
@@ -110,7 +111,7 @@ def buildModel(model,modelname,inputs,labels,trainb=True):
         
     return history
 
-history=buildModel(model, 'FERMISpreads_FWHM',X, Y,True)
+history=buildModel(model, '1126_BP',X, Y,True)
 #%%# EVAL ####
 # Ytest=np.delete(Ytest,210,axis=0)
 # Xtest=np.delete(Xtest,210,axis=0)
@@ -127,7 +128,7 @@ for i in range(4):
 #%%
 fig,((ax1,ax2),(ax3,ax4))=plt.subplots(2,2,figsize=(7, 7))
 
-y0=np.where(Ytest[:,3]<-500)
+y0=np.where(YpredEdge[:,3]<-50)
 Ytest[y0,3]=0.0
 YpredEdge[y0,3]=0.0
 
@@ -172,11 +173,11 @@ diffE=Ytest[:,1]-YpredEdge[:,1]
 diffB=Ytest[:,2]-YpredEdge[:,2]
 diffC=Ytest[:,3]-YpredEdge[:,3]
 
-RMSX=np.sum(diffsE**2)**(1/2)/len(diffsE)
-RMSY=np.sum(diffE**2)**(1/2)/len(diffE)
+RMSX=np.sum(diffsE**2/len(diffsE))**(1/2)
+RMSY=np.sum(diffE**2/len(diffE))**(1/2)
 
-RMSB=np.sum(diffB**2)**(1/2)/len(diffB)
-RMSC=np.sum(diffC**2)**(1/2)/len(diffC)
+RMSB=np.sum(diffB**2/len(diffB))**(1/2)
+RMSC=np.sum(diffC**2/len(diffC))**(1/2)
 
 print(f'RMS slice E: {RMSX:.5f}%, RMS full E: {RMSY:.5f}%, RMS Bunch: {RMSB*1000:.5f} fs, RMS Chirp: {RMSC:.5f} /ps')
 #%%

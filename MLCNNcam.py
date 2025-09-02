@@ -122,17 +122,7 @@ def buildModel(model,modelname,inputs,labels,trainb=True):
     model.add(tf.keras.layers.Dense(100, activation='relu'))
     model.add(tf.keras.layers.BatchNormalization())
     model.add(tf.keras.layers.Dense(100, activation='relu'))
-    # model.add(tf.keras.layers.Dense(256, activation='relu'))
-    # model.add(tf.keras.layers.Dense(units=100*300*32, activation=tf.nn.relu))
-    # model.add(tf.keras.layers.Reshape(target_shape=(200,600,8)))
-    # model.add(tf.keras.layers.Conv2D( 
-    #         filters=4, kernel_size=3, strides=1, padding='same',
-    #         activation='relu'))
-    # model.add(tf.keras.layers.MaxPooling2D(pool_size=(2,2),strides=2)) #(100,300,4)
-    # model.add(tf.keras.layers.Reshape(target_shape=(200,600,1)))
-    # model.add(tf.keras.layers.Conv2D(
-    #         filters=1, kernel_size=3, strides=1, padding='same'))
-    model.add(tf.keras.layers.Dense(np.prod(im_shape))) #Used with best0207
+    model.add(tf.keras.layers.Dense(np.prod(im_shape)))
     model.add(tf.keras.layers.Reshape((int(im_shape[0]/2),int(im_shape[1]/2),4)))
     model.add(tf.keras.layers.Conv2D(4, (4,4), padding='same',activation='relu'))
     model.add(tf.keras.layers.Reshape((im_shape[0],im_shape[1],1)))

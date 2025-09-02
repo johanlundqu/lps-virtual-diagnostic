@@ -40,14 +40,6 @@ def aligner(Timg, Pimg):
     aligned_Pimg=cv2.warpAffine(Pimg,M,(Timg.shape[1],Timg.shape[0]))
     return aligned_Pimg
 
-class generator:
-    def __init__(self, file):
-        self.file = file
-
-    def __call__(self):
-        with h5py.File(self.file, 'r') as hf:
-            for key in kesy:
-                yield f[key]['Y'][:]
 
 #### DATA #####
 print('Loading data.')
@@ -144,11 +136,11 @@ diff=abs(Ytest-Ypred)
 #SwissFEL
 #X
 pix2mmX=0.00882854
-pix2ps=360/(330)*30.3*pix2mmX**-1/1000 #35 for test set, 49 for scans
+pix2ps=30.3*pix2mmX**-1/1000 #35 for test set, 49 for scans
 
 #Y
 pix2mmY=0.0088349
-dispscrn10=1.15
+dispscrn10=8.78
 pix2perc=pix2mmY**-1*dispscrn10
 
 def plotim(i,save='', yprofamp=3, xprofamp=3, order=(1,0)):

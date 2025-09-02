@@ -45,7 +45,7 @@ imsumsl=[]
 kesyremove=[]
 
 order=2
-sp='Bunch'
+sp='Slice'
 
 #CAM10 Conversions
 #X
@@ -70,7 +70,7 @@ def spreader(sp, cam=False,f=h5py.File(datapath+filename+'.hdf','r')):
                 try:
                     testsli=np.rot90(f[i]['Y'][:])[:] #2 fs per bckt, 20 fs window [:,40:50] looks gud
                     meansli=np.argmax(np.sum(testsli,axis=0))
-                    testsli=testsli[:,meansli-25:meansli+25]
+                    testsli=testsli[:,meansli-15:meansli+15]
                     edge=edgey
                     bini=[np.sum(testsli,axis=1),edge]
                     mean = np.average(bini[1], weights=bini[0])

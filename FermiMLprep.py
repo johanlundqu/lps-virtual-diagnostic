@@ -26,7 +26,7 @@ imsavemet=[]
 Xsavemet=[]
 lhmet=[]
 
-for file in files[:]:
+for file in files[:1]:
     fr=h5py.File(datapath+file, 'r')
     
     kesy=list(fr['real time'].keys())
